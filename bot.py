@@ -281,66 +281,87 @@ def build_filter_menu_keyboard(current_filters: dict, props: list[dict]) -> Inli
     """Interactive filter builder keyboard."""
     buttons = []
 
-    # Operation
+    # ── Section: Operation ──────────────────────
     op = current_filters.get('operation', None)
-    op_venta = "✅ Покупка" if op == 'Venta' else "🏠 Покупка"
-    op_alq = "✅ Аренда" if op == 'Alquiler' else "🔑 Аренда"
+    op_venta = "✅ Купить" if op == 'Venta' else "🏠 Купить"
+    op_alq   = "✅ Аренда" if op == 'Alquiler' else "🔑 Аренда"
     buttons.append([
         InlineKeyboardButton(op_venta, callback_data="f_op_Venta"),
-        InlineKeyboardButton(op_alq, callback_data="f_op_Alquiler"),
+        InlineKeyboardButton(op_alq,   callback_data="f_op_Alquiler"),
     ])
 
-    # Property types from real data
+    # ── Section: Property types ─────────────────
+    # Short display names to avoid truncation
+    TYPE_SHORT = {
+        "Casa / Chalet":  "🏡 Chalet",
+        "Casa adosada":   "🏘 Adosada",
+        "Parcela":        "🌳 Parcela",
+        "Piso":           "🏢 Piso",
+        "Apartamento":    "🏠 Apto",
+        "Villa":          "🏖 Villa",
+        "Local":          "🏪 Local",
+        "Oficina":        "🖥 Oficina",
+        "Terreno":        "🌿 Terreno",
+    }
     all_types = sorted(set(p['type'] for p in props if p['type']))
     selected_types = current_filters.get('types', [])
-    type_row = []
-    for t in all_types[:4]:  # max 4 types per row
+    type_btns = []
+    for t in all_types:
+        label = TYPE_SHORT.get(t, t[:10])
         mark = "✅ " if t in selected_types else ""
-        type_row.append(InlineKeyboardButton(f"{mark}{t}", callback_data=f"f_type_{t}"))
-    if type_row:
-        # Split into rows of 2
-        for i in range(0, len(type_row), 2):
-            buttons.append(type_row[i:i+2])
+        type_btns.append(InlineKeyboardButton(f"{mark}{label}", callback_data=f"f_type_{t}"))
+    # 2 per row
+    for i in range(0, len(type_btns), 2):
+        buttons.append(type_btns[i:i+2])
 
-    # Cities from real data
+    # ── Section: Cities ─────────────────────────
     all_cities = sorted(set(p['city'] for p in props if p['city']))
     selected_city = current_filters.get('city', None)
-    city_rows = []
-    for city in all_cities[:6]:
+    city_btns = []
+    for city in all_cities:
         mark = "✅ " if city == selected_city else ""
-        city_rows.append(InlineKeyboardButton(f"{mark}{city}", callback_data=f"f_city_{city}"))
-    for i in range(0, len(city_rows), 3):
-        buttons.append(city_rows[i:i+3])
+        # Truncate city name to 10 chars to prevent overflow
+        short = city if len(city) <= 10 else city[:9] + "."
+        city_btns.append(InlineKeyboardButton(f"{mark}{short}", callback_data=f"f_city_{city}"))
+    # 3 per row
+    for i in range(0, len(city_btns), 3):
+        buttons.append(city_btns[i:i+3])
 
-    # Price ranges
+    # ── Section: Price ──────────────────────────
     price_max = current_filters.get('price_max', None)
     price_options = [
-        ("до 150k€", 150000),
-        ("до 250k€", 250000),
-        ("до 500k€", 500000),
-        ("любая", None),
+        ("150k€", 150000),
+        ("250k€", 250000),
+        ("500k€", 500000),
+        ("любая",  None),
     ]
     price_row = []
     for label, val in price_options:
-        mark = "✅ " if price_max == val else ""
-        price_row.append(InlineKeyboardButton(f"{mark}{label}", callback_data=f"f_price_{val}"))
+        active = (price_max == val) or (val is None and price_max is None)
+        mark = "✅ " if active else "до "
+        if val is None:
+            btn_label = ("✅ любая" if active else "любая")
+        else:
+            btn_label = f"{'✅' if active else '≤'} {label}"
+        price_row.append(InlineKeyboardButton(btn_label, callback_data=f"f_price_{val}"))
     buttons.append(price_row[:2])
     buttons.append(price_row[2:])
 
-    # Bedrooms
+    # ── Section: Bedrooms ───────────────────────
     beds = current_filters.get('bedrooms', None)
     bed_row = []
     for n in [1, 2, 3, 4]:
-        mark = "✅" if beds == n else f"{n}"
-        bed_row.append(InlineKeyboardButton(f"🛏{mark}", callback_data=f"f_beds_{n}"))
+        active = beds == n
+        label = f"✅{n}🛏" if active else f"{n}🛏"
+        bed_row.append(InlineKeyboardButton(label, callback_data=f"f_beds_{n}"))
     bed_row.append(InlineKeyboardButton("✅ любые" if beds is None else "любые", callback_data="f_beds_0"))
     buttons.append(bed_row)
 
-    # Features
+    # ── Section: Features ───────────────────────
     feats = current_filters.get('features', [])
     feat_options = [
         ("🏊 Бассейн", "pool"),
-        ("🚗 Гараж", "garage"),
+        ("🚗 Гараж",   "garage"),
         ("🌿 Терраса", "terrace"),
         ("❄️ Кондиц.", "ac"),
     ]
@@ -351,10 +372,10 @@ def build_filter_menu_keyboard(current_filters: dict, props: list[dict]) -> Inli
     buttons.append(feat_row[:2])
     buttons.append(feat_row[2:])
 
-    # Apply / Reset
+    # ── Actions ─────────────────────────────────
     buttons.append([
-        InlineKeyboardButton("🔍 Показать результаты", callback_data="f_apply"),
-        InlineKeyboardButton("🗑 Сбросить", callback_data="f_reset"),
+        InlineKeyboardButton("✅ Найти", callback_data="f_apply"),
+        InlineKeyboardButton("🗑 Сброс", callback_data="f_reset"),
     ])
     buttons.append([
         InlineKeyboardButton("🏠 В меню", callback_data="main_menu"),
